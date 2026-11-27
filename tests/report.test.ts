@@ -8,8 +8,9 @@ import { ESLINT_RULE_MAP } from '../src/profiles.js';
 import { RULE_COPY } from '../src/rule-copy.js';
 import { confidenceOf, CONFIDENCE_LABEL } from '../src/confidence.js';
 import { suiteLabel } from '../src/suite-name.js';
-import { gradeBandText } from '../src/report-model.js';
+import { DIMENSIONS, gradeBandText } from '../src/report-model.js';
 import { formatReport, rankTopFindings, escapeHtml } from '../src/formatters/report.js';
+import { REPORT_CSS } from '../src/formatters/report-css.js';
 import { makeSourceReader } from '../src/report-source.js';
 import os from 'node:os';
 import { formatText } from '../src/formatters/text.js';
@@ -389,5 +390,32 @@ describe('report polish (QAG-288 slice 3b)', () => {
     assert.equal(suiteLabel('/root', true, '/root'), 'Playwright suite');
     assert.equal(suiteLabel('/root/proj/e2e', true, '/root'), 'proj/e2e');
     assert.equal(suiteLabel('/w/acme/web-app', true, '/root'), 'acme/web-app');
+  });
+});
+
+describe('report layout polish (QAG-288 leftovers)', () => {
+  const opts = { date: '2026-01-01', version: '0.0.0', suiteName: 's' };
+  it('every area description is visible text under its bar, not tooltip-only or screen-reader-only', () => {
+    const html = formatReport(fakeResult([finding({})]), opts);
+    for (const d of DIMENSIONS) {
+      assert.ok(html.includes(`<p class="dimdesc">${d.meaning}</p>`), d.key);
+    }
+    assert.ok(!/class="dim" title=/.test(html), 'no duplicate tooltip');
+    assert.ok(!/<p class="muted sr-only">/.test(html));
+  });
+  it('the stylesheet shows the description on screen, shrinks it in print, and hides it only on a phone', () => {
+    assert.ok(/\.dimdesc\{[^}]*color:var\(--muted\)/.test(REPORT_CSS));
+    const print = REPORT_CSS.slice(REPORT_CSS.indexOf('@media print'));
+    assert.ok(/\.dimdesc\{font-size:10\.5px/.test(print));
+    const phone = REPORT_CSS.slice(REPORT_CSS.indexOf('@media (max-width:520px)'), REPORT_CSS.indexOf('@media print'));
+    assert.ok(/\.dimdesc\{display:none\}/.test(phone));
+  });
+  it('phone width compacts the top findings: why-text hidden, dimensions two to a row', () => {
+    const phone = REPORT_CSS.slice(REPORT_CSS.indexOf('@media (max-width:520px)'), REPORT_CSS.indexOf('@media print'));
+    assert.ok(/li\.top \.why\{display:none\}/.test(phone));
+    assert.ok(/\.dims\{display:grid;grid-template-columns:1fr 1fr/.test(phone));
+    // the why-text stays in the markup (and in print and on wider screens)
+    const html = formatReport(fakeResult([finding({})]), opts);
+    assert.ok(/<p class="why">/.test(html));
   });
 });

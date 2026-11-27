@@ -29,6 +29,8 @@ export interface CliOptions {
   advice: boolean;
   /** `--changed-since`: score only what changed since this git ref. */
   changedSince?: string;
+  /** `--no-color`: never colour the text output. */
+  noColor: boolean;
 }
 
 interface Flag {
@@ -228,6 +230,19 @@ export const FLAGS: readonly Flag[] = [
       return undefined;
     },
   },
+  {
+    names: ['--no-color'],
+    help: [
+      'Never colour the text output. Colour is on',
+      'only when stdout is a terminal; NO_COLOR',
+      'also turns it off, FORCE_COLOR turns it on.',
+      'Other formats are never coloured.',
+    ],
+    apply(o) {
+      o.noColor = true;
+      return undefined;
+    },
+  },
   { names: ['--version', '-v'], help: ['Print version'], apply: () => undefined },
   { names: ['--help', '-h'], help: ['Show help'], apply: () => undefined },
 ];
@@ -256,6 +271,7 @@ export function parseArgs(args: readonly string[]): { options: CliOptions } | { 
     shared: true,
     allowPartial: false,
     advice: false,
+    noColor: false,
     failOnRaw: [],
   };
   let failOnGiven = false;

@@ -14,6 +14,7 @@ import { makeSourceReader } from './report-source.js';
 import { suiteLabel } from './suite-name.js';
 import { optionsHelp, parseArgs } from './cli-args.js';
 import { runDiff } from './diff/run.js';
+import { shouldColor } from './color.js';
 
 function printHelp(): void {
   console.log(`pwscore — deterministic Playwright spec quality score
@@ -116,7 +117,7 @@ async function main(): Promise<void> {
     process.exitCode = 2;
     return;
   }
-  const { paths, profile, threshold, format, out, markdownOut, name, maxSeconds, maxHeapMb, shared, failOn, allowPartial, advice, changedSince } = parsed.options;
+  const { paths, profile, threshold, format, out, markdownOut, name, maxSeconds, maxHeapMb, shared, failOn, allowPartial, advice, changedSince, noColor } = parsed.options;
 
   try {
     const result = await scorePaths({ paths, profile, threshold, maxSeconds, maxHeapMb, shared, failOn, allowPartial, advice, ...(changedSince !== undefined ? { changedSince } : {}) });
@@ -150,6 +151,8 @@ async function main(): Promise<void> {
           version: await packageVersion(),
           customThreshold: threshold !== undefined,
           advice,
+          // Colour only on a terminal: a file written with --out is never coloured.
+          color: !out && shouldColor({ isTTY: process.stdout.isTTY === true, env: process.env, noColorFlag: noColor }),
         });
     }
 

@@ -1,4 +1,5 @@
 import type { ScoreResult } from '../types.js';
+import { ansiPaint, plainPaint, type Paint } from '../color.js';
 import { scopeLine } from '../changed-files.js';
 import { notScoredHeadline, notScoredState, partialNote, plural, INCOMPLETE_NOTE } from '../report-model.js';
 import {
@@ -19,6 +20,8 @@ export interface TextOptions {
   customThreshold?: boolean;
   /** `--advice`: also list advisory findings and the reasons for findings not decided automatically. */
   advice?: boolean;
+  /** Colour the grade, PASS/FAIL and the tier headings with ANSI codes. Default false: plain text. */
+  color?: boolean;
 }
 
 const MAX_PATH = 100;
@@ -42,6 +45,8 @@ const SECTION: Record<string, string> = {
   likely: 'Worth a look',
   advisory: 'Advisory',
 };
+const SECTION_STYLE = { certain: 'red', likely: 'yellow', advisory: 'dim' } as const;
+const GRADE_STYLE = { A: 'green', B: 'green', C: 'yellow', D: 'red', F: 'red' } as const;
 
 function groupLines(g: ViewGroup, i: number): string[] {
   const where = g.shown.map((f) => shortPath(f.file, f.line)).join('  ');
@@ -64,6 +69,7 @@ export function formatText(result: ScoreResult, opts: TextOptions = {}): string 
   const state = notScoredState(result);
   const view = buildView(result, { advice: opts.advice });
   const lines: string[] = [];
+  const paint: Paint = opts.color ? ansiPaint : plainPaint;
   const suite = opts.suiteName ? `  ·  ${opts.suiteName}` : '';
   // --changed-since with nothing in scope: no score exists; say so and pass.
   if (result.scope?.empty) {
@@ -84,7 +90,7 @@ export function formatText(result: ScoreResult, opts: TextOptions = {}): string 
   } else {
     lines.push(headlineText(result));
     const bar = result.threshold > 0 || opts.customThreshold ? ` (${opts.customThreshold ? 'your bar' : 'bar'} ${result.threshold})` : '';
-    lines.push(`Score ${result.score}/100 (${result.grade})  ·  ${result.pass ? 'PASS' : 'FAIL'}${bar}${suite}  ·  ${plural(summary.files, 'file')}`);
+    lines.push(`Score ${result.score}/100 (${paint(GRADE_STYLE[result.grade as keyof typeof GRADE_STYLE] ?? 'bold', result.grade)})  ·  ${paint(result.pass ? 'green' : 'red', result.pass ? 'PASS' : 'FAIL')}${bar}${suite}  ·  ${plural(summary.files, 'file')}`);
   }
 
   if (result.scope) lines.push(scopeLine(result.scope));
@@ -98,7 +104,8 @@ export function formatText(result: ScoreResult, opts: TextOptions = {}): string 
     if (g.tier !== tier) {
       tier = g.tier;
       lines.push('');
-      lines.push(SECTION[g.tier] ?? g.tier);
+      const label = SECTION[g.tier] ?? g.tier;
+      lines.push(paint(SECTION_STYLE[g.tier as keyof typeof SECTION_STYLE] ?? 'bold', label));
     }
     lines.push(...groupLines(g, i));
   });
