@@ -63,9 +63,9 @@ li.top{margin:6px 0;gap:8px}li.top h3{font-size:14px;line-height:1.3}li.top .cou
 @page{margin:14mm}
 body{font-size:11.5px}main{max-width:none;padding:0}
 h2{margin:8px 0 4px;break-after:avoid}
-.summary .dims{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
+.summary .dims{display:grid;grid-template-columns:repeat(4,1fr);column-gap:16px}
 .summary pre.code{display:none}
-.dimdesc{display:none}.dim{margin:4px 0}.check{margin:1px 0}
+.dimdesc{display:none}.dim{margin:4px 0}.check{margin:1px 0;line-height:1.3}
 .finding{padding:6px 10px;margin:6px 0;break-inside:avoid}
 li.top{margin:6px 0}li.top .why{font-size:inherit}.explain,.check{font-size:inherit}.suite{margin-bottom:4px}p{margin:2px 0}ol li{margin:3px 0}.legend{font-size:11px;margin:2px 0 4px}
 .score .big{font-size:40px}header{padding-bottom:10px}

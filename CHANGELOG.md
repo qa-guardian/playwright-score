@@ -29,10 +29,11 @@ JSON, markdown and SARIF output is byte-identical to 3.1.0.
   Checks, ...) now has its one-line description printed under it on screen instead
   of in a tooltip only, and the bar points to it with `aria-describedby`, so screen
   readers get it at every width (on a phone it is clipped off-screen, not removed).
-  The printed sheet leaves the descriptions out.
-  Measured with the longest copy and all five header notes (not-decided, advisory,
-  scope, rule-crash and partial lines) in headless Chromium: the print summary
-  ends inside the first page at Letter and A4 (14 mm margins).
+  The printed sheet leaves the descriptions out and lays the area bars four to a
+  row. Measured with the longest copy, all five header notes (not-decided,
+  advisory, scope, rule-crash and partial lines), skipped files and a scope
+  fallback reason in headless Chromium: the print summary ends inside the first
+  page at Letter and A4 (14 mm margins), with at least 35 px to spare on Letter.
 - **HTML report on a phone.** At narrow widths the areas sit two to a row and the
   top findings drop their explanation line; the Definite/Likely legend stays. The
   explanation stays on wider screens and in print.
