@@ -398,17 +398,32 @@ describe('report layout polish (QAG-288 leftovers)', () => {
   it('every area description is visible text under its bar, not tooltip-only or screen-reader-only', () => {
     const html = formatReport(fakeResult([finding({})]), opts);
     for (const d of DIMENSIONS) {
-      assert.ok(html.includes(`<p class="dimdesc">${d.meaning}</p>`), d.key);
+      assert.ok(html.includes(`<p class="dimdesc" id="dimdesc-${d.key}">${d.meaning}</p>`), d.key);
     }
     assert.ok(!/class="dim" title=/.test(html), 'no duplicate tooltip');
     assert.ok(!/<p class="muted sr-only">/.test(html));
   });
-  it('the stylesheet shows the description on screen, shrinks it in print, and hides it only on a phone', () => {
+  it('the stylesheet shows the description on screen, leaves it off the printed sheet, and never display:none on a phone', () => {
     assert.ok(/\.dimdesc\{[^}]*color:var\(--muted\)/.test(REPORT_CSS));
     const print = REPORT_CSS.slice(REPORT_CSS.indexOf('@media print'));
-    assert.ok(/\.dimdesc\{font-size:10\.5px/.test(print));
+    assert.ok(/\.dimdesc\{display:none\}/.test(print), 'print drops it so the one-page summary fits (measured, see CHANGELOG)');
     const phone = REPORT_CSS.slice(REPORT_CSS.indexOf('@media (max-width:520px)'), REPORT_CSS.indexOf('@media print'));
-    assert.ok(/\.dimdesc\{display:none\}/.test(phone));
+    // a phone never removes the description from the accessibility tree: it is clipped, not display:none
+    assert.ok(!/\.dimdesc\{[^}]*display:none/.test(phone));
+    assert.ok(/\.dimdesc\{position:absolute;width:1px;height:1px;[^}]*overflow:hidden;clip:rect\(0 0 0 0\)/.test(phone));
+  });
+  it('each area bar is described by its description paragraph (stable ids) so a screen reader keeps it at every width', () => {
+    const html = formatReport(fakeResult([finding({})]), opts);
+    for (const d of DIMENSIONS) {
+      assert.ok(html.includes(`aria-describedby="dimdesc-${d.key}"`), `bar of ${d.key}`);
+      assert.ok(html.includes(`<p class="dimdesc" id="dimdesc-${d.key}">`), `id of ${d.key}`);
+    }
+  });
+  it('the legend (Definite/Likely and the not-confirmed-bugs disclaimer) stays on screen on a phone', () => {
+    const phone = REPORT_CSS.slice(REPORT_CSS.indexOf('@media (max-width:520px)'), REPORT_CSS.indexOf('@media print'));
+    assert.ok(!/\.legend\{[^}]*display:none/.test(phone));
+    const html = formatReport(fakeResult([finding({})]), opts);
+    assert.ok(html.includes('None of these are confirmed bugs in your product'));
   });
   it('phone width compacts the top findings: why-text hidden, dimensions two to a row', () => {
     const phone = REPORT_CSS.slice(REPORT_CSS.indexOf('@media (max-width:520px)'), REPORT_CSS.indexOf('@media print'));

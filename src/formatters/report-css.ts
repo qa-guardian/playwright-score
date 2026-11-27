@@ -56,18 +56,18 @@ footer{margin-top:32px;padding-top:12px;border-top:1px solid var(--line);color:v
 @media (max-width:520px){main{padding:12px 12px}.score .big{font-size:36px}.score{padding:8px 14px}.score .grade{font-size:22px;margin-left:8px}.tag{display:inline-block;margin:2px 0 0}pre.code{font-size:11.5px}
 .hd{gap:10px}h1{font-size:18px}.explain,.check{font-size:13px;margin:2px 0}.meta{margin-top:4px}.suite{margin-bottom:6px}
 h2{margin:12px 0 6px;padding-bottom:4px}
-.dims{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}.dim{margin:4px 0;font-size:13px}.dimdesc{display:none}.bar{height:8px;margin:2px 0}
-.legend{display:none}
+.dims{display:grid;grid-template-columns:1fr 1fr;column-gap:14px}.dim{margin:4px 0;font-size:13px}.dimdesc{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.bar{height:8px;margin:2px 0}
+.legend{font-size:11.5px;line-height:1.3;margin:2px 0 4px}
 li.top{margin:6px 0;gap:8px}li.top h3{font-size:14px;line-height:1.3}li.top .count{font-size:13px;margin:1px 0}li.top .why{display:none}.rank{width:20px;height:20px;line-height:20px;margin-right:0}}
 @media print{
 @page{margin:14mm}
 body{font-size:11.5px}main{max-width:none;padding:0}
-h2{margin:12px 0 6px;break-after:avoid}
+h2{margin:8px 0 4px;break-after:avoid}
 .summary .dims{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
 .summary pre.code{display:none}
-.dimdesc{font-size:10.5px;line-height:1.3}
+.dimdesc{display:none}.dim{margin:4px 0}.check{margin:1px 0}
 .finding{padding:6px 10px;margin:6px 0;break-inside:avoid}
-li.top{margin:6px 0}li.top .why{font-size:inherit}.explain,.check{font-size:inherit}.suite{margin-bottom:8px}p{margin:2px 0}ol li{margin:3px 0}.legend{font-size:11px;margin:2px 0 4px}
+li.top{margin:6px 0}li.top .why{font-size:inherit}.explain,.check{font-size:inherit}.suite{margin-bottom:4px}p{margin:2px 0}ol li{margin:3px 0}.legend{font-size:11px;margin:2px 0 4px}
 .score .big{font-size:40px}header{padding-bottom:10px}
 .details{break-before:page}
 pre.code{overflow:visible;white-space:pre-wrap}

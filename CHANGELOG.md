@@ -26,11 +26,16 @@ JSON, markdown and SARIF output is byte-identical to 3.1.0.
 ### Changed
 
 - **HTML report: area descriptions are visible.** Each area bar (Reliability,
-  Checks, ...) now has its one-line description printed under it instead of in a
-  tooltip only. The one-page print summary still fits one A4 or Letter sheet.
+  Checks, ...) now has its one-line description printed under it on screen instead
+  of in a tooltip only, and the bar points to it with `aria-describedby`, so screen
+  readers get it at every width (on a phone it is clipped off-screen, not removed).
+  The printed sheet leaves the descriptions out.
+  Measured with the longest copy and all five header notes (not-decided, advisory,
+  scope, rule-crash and partial lines) in headless Chromium: the print summary
+  ends inside the first page at Letter and A4 (14 mm margins).
 - **HTML report on a phone.** At narrow widths the areas sit two to a row and the
-  top findings drop their explanation line, so the top three findings show above the
-  fold at 390 px wide. The explanation stays on wider screens and in print.
+  top findings drop their explanation line; the Definite/Likely legend stays. The
+  explanation stays on wider screens and in print.
 
 ## 3.1.0 — 2026-11-26
 

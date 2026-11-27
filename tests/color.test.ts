@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -70,7 +71,13 @@ describe('text formatter colour', () => {
     assert.equal(off, plain);
     assert.ok(ANSI.test(on), 'coloured output has ANSI codes');
     assert.equal(on.replace(/\u001b\[[0-9;]*m/g, ''), plain);
-    assert.ok(on.includes(`\u001b[31mCertain issues\u001b[0m`) || on.includes('Worth a look'));
+    // the heading of each tier actually present is coloured, and so is the grade
+    const tiers: Array<[string, string]> = [['Certain issues', '31'], ['Worth a look', '33'], ['Advisory', '2']];
+    const present = tiers.filter(([label]) => plain.split('\n').includes(label));
+    assert.ok(present.length > 0, 'the fixtures output has at least one tier heading');
+    for (const [label, code] of present) assert.ok(on.includes(`\u001b[${code}m${label}\u001b[0m`), label);
+    const gradeCode = { A: '32', B: '32', C: '33', D: '31', F: '31' }[result.grade as 'A'];
+    assert.ok(on.includes(`(\u001b[${gradeCode}m${result.grade}\u001b[0m)`), 'grade is coloured');
   });
 });
 
@@ -90,6 +97,21 @@ describe('CLI colour (spawned, stdout is a pipe)', () => {
     assert.ok(ANSI.test(await run([], { FORCE_COLOR: '1' })));
     assert.ok(!ANSI.test(await run([], { FORCE_COLOR: '1', NO_COLOR: '1' })));
     assert.ok(!ANSI.test(await run(['--no-color'], { FORCE_COLOR: '1' })));
+  });
+  it('a file written with --out or --markdown-out has no ANSI escapes even with FORCE_COLOR', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pwscore-color-'));
+    try {
+      const out = path.join(dir, 'report.txt');
+      const md = path.join(dir, 'report.md');
+      await run(['--out', out, '--markdown-out', md], { FORCE_COLOR: '1' });
+      const text = fs.readFileSync(out, 'utf8');
+      assert.ok(text.length > 0 && /Score \d+\/100/.test(text), 'the text file was written');
+      assert.ok(!ANSI.test(text), '--out file');
+      assert.ok(fs.readFileSync(md, 'utf8').length > 0);
+      assert.ok(!ANSI.test(fs.readFileSync(md, 'utf8')), '--markdown-out file');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
   it('json, markdown, sarif and report are never coloured', async () => {
     for (const format of ['json', 'markdown', 'sarif', 'report']) {
