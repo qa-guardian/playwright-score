@@ -16,7 +16,7 @@ import type { Finding } from '../src/types.js';
 
 const RULE = 'pwscore/assertion-passes-anyway';
 const PW = `import { test, expect } from '@playwright/test';\n`;
-const FORMS = ['root-content', 'match-anything', 'empty-fallback', 'form-control-text'];
+const FORMS = ['root-content', 'match-anything', 'empty-fallback', 'form-control-text', 'self-comparison'];
 
 async function score(source: string, spec = 'a.spec.ts'): Promise<Finding[]> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pw-score-anyway-'));
@@ -33,10 +33,15 @@ const inTest = (lines: string[], header = PW): string => `${header}test('t', asy
 const at = (fs_: Finding[]): string[] => fs_.map((f) => `${f.line}:${f.form}`).sort();
 
 describe('QAG-287 N1: catalogue cells of assertion-passes-anyway', () => {
-  it('has exactly the four forms, likely by design, in passes-regardless, each with a docs URL', () => {
+  it('has exactly the five forms, likely by design, in passes-regardless, each with a docs URL', () => {
     const rows = ROWS.filter((r) => r.rule === RULE);
     assert.deepEqual(rows.map((r) => r.form), FORMS);
     for (const r of rows) {
+      if (r.form === 'self-comparison') {
+        // QAG-287 probe-misses: a convention row (no Playwright docs sentence), tier likely like its siblings.
+        assert.deepEqual([r.family, r.design, r.basis, tierOf(r), r.dimension], ['passes-regardless', 'likely', 'convention', 'likely', 'assertions']);
+        continue;
+      }
       // The design stays likely; labels/precision.json makes empty-fallback advisory (precision refresh 2).
       const tier = r.form === 'empty-fallback' ? 'advisory' : 'likely';
       assert.deepEqual([r.family, r.design, r.basis, tierOf(r), r.dimension], ['passes-regardless', 'likely', 'docs', tier, 'assertions'], r.form);
@@ -47,7 +52,7 @@ describe('QAG-287 N1: catalogue cells of assertion-passes-anyway', () => {
   });
 
   it('maps each message id to its form and nothing else', () => {
-    assert.deepEqual(['rootContent', 'matchAnything', 'emptyFallback', 'formControlText'].map(passesAnywayForm), FORMS);
+    assert.deepEqual(['rootContent', 'matchAnything', 'emptyFallback', 'formControlText', 'selfComparison'].map(passesAnywayForm), FORMS);
     assert.equal(passesAnywayForm('other'), undefined);
     assert.equal(passesAnywayForm(undefined), undefined);
   });
@@ -252,5 +257,39 @@ describe('QAG-287 N1 B4b: form-control-text', () => {
       'input[type=email] span', 'xpath=//input', 'text=Email', '#email', 'input[type=email]::placeholder', 'input[type=email][type=submit]', 'input[type=email'];
     for (const s of yes) assert.equal(isTextlessInputSelector(s), true, s);
     for (const s of no) assert.equal(isTextlessInputSelector(s), false, s);
+  });
+});
+
+// QAG-287 probe-misses: self-comparison. The 12-08 probe wrote `const t = await page.title(); expect(t).toBe(t);`
+// and 3.1.0 reported nothing (the four forms were all shape checks on the expected text).
+describe('QAG-287 probe-misses: self-comparison', () => {
+  it('reports the same variable or property path on both sides, and nothing that reads twice or differs', async () => {
+    const found = await score(inTest([
+      `const t = await page.title();`, // 3
+      `expect(t).toBe(t);`, // 4
+      `expect(t).toEqual(t);`, // 5
+      `expect.soft(t, 'same title').toStrictEqual(t);`, // 6
+      `const order = { id: await page.url() };`, // 7
+      `expect(order.id).toBe(order.id);`, // 8
+      `const u = await page.url();`, // 9
+      `expect(t).toBe(u);`, // 10: two reads
+      `expect(await page.title()).toBe(await page.title());`, // 11: two reads
+      `expect(t).not.toBe(t);`, // 12: always fails, not a pass
+      `expect(t).toBe(t.trim());`, // 13
+      `expect(order.id).toBe(order.url);`, // 14
+      `expect(t).toMatch(t);`, // 15
+      `expect(undefined).toBe(undefined);`, // 16: constants belong to no-trivial-assertion
+      `expect(await page.title()).toBe(t);`, // 17
+    ]));
+    assert.deepEqual(at(found), ['4:self-comparison', '5:self-comparison', '6:self-comparison', '8:self-comparison']);
+    for (const f of found) {
+      const row = rowFor(RULE, 'self-comparison')!;
+      assert.deepEqual([f.tier, f.family, f.severity, f.what], ['likely', 'passes-regardless', 'warning', row.what]);
+    }
+  });
+
+  it('gives no finding when the expect is another library\'s', async () => {
+    const found = await score(inTest([`const t = 'x';`, `expect(t).toBe(t);`], `import { test } from '@playwright/test';\nimport { expect } from 'chai';\n`));
+    assert.deepEqual(at(found), []);
   });
 });

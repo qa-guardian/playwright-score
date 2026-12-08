@@ -284,3 +284,45 @@ ${tests}
     assert.equal(await hits(SERIAL, `test.describe.serial('Plain', () => {\n${tests}\n});`), 0);
   });
 });
+
+// QAG-287 probe-misses: the 12-08 probe put `let shared = 0; shared++; expect(shared).toBe(1)` in ONE test of a serial
+// file. One test that writes and reads its own variable shares nothing, so both rules stay silent by design
+// ("a reader that also writes the variable itself", "serial scopes with fewer than 2 tests"). The two-test shape reports.
+describe('QAG-287 probe-misses: serial mode with module state', () => {
+  const PROBE = `
+let shared = 0;
+test.describe.configure({ mode: 'serial' });
+test('counts once', async ({ page }) => {
+  shared++;
+  await page.goto('/');
+  expect(shared).toBe(1);
+});
+test('other', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL('/');
+});`;
+  it('a variable touched by one test only is not shared state (deliberate silence)', async () => {
+    assert.equal(await hits(SERIAL, PROBE), 0);
+    assert.equal(await hits(SHARED, PROBE), 0);
+  });
+  it('the same variable read by a later serial test is reported; fresh state per test is not', async () => {
+    assert.equal(await hits(SERIAL, PROBE.replace(`expect(page).toHaveURL('/');`, `expect(shared).toBe(1);`)), 1);
+    assert.equal(
+      await hits(SERIAL, `
+test.describe.configure({ mode: 'serial' });
+test('a', async ({ page }) => {
+  let n = 0;
+  n++;
+  await page.goto('/');
+  expect(n).toBe(1);
+});
+test('b', async ({ page }) => {
+  let n = 0;
+  n++;
+  await page.goto('/');
+  expect(n).toBe(1);
+});`),
+      0
+    );
+  });
+});

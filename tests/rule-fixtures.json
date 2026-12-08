@@ -314,6 +314,10 @@
    "form": "form-control-text"
   },
   {
+   "rule": "pwscore/assertion-passes-anyway",
+   "form": "self-comparison"
+  },
+  {
    "rule": "pwscore/unchecked-read",
    "form": "discarded"
   },
@@ -9014,6 +9018,34 @@
    "verdict": "false",
    "entry": "pwscore__assertion-passes-anyway/form-control-text/false-untyped-input-not-have-text.ts",
    "form": "form-control-text"
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-false-two-reads",
+   "rule": "pwscore/assertion-passes-anyway",
+   "verdict": "false",
+   "entry": "pwscore__assertion-passes-anyway/self-comparison/false-two-reads.ts",
+   "form": "self-comparison"
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-false-two-variables",
+   "rule": "pwscore/assertion-passes-anyway",
+   "verdict": "false",
+   "entry": "pwscore__assertion-passes-anyway/self-comparison/false-two-variables.ts",
+   "form": "self-comparison"
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-true-property-to-equal-self",
+   "rule": "pwscore/assertion-passes-anyway",
+   "verdict": "true",
+   "entry": "pwscore__assertion-passes-anyway/self-comparison/true-property-to-equal-self.ts",
+   "form": "self-comparison"
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-true-title-to-be-self",
+   "rule": "pwscore/assertion-passes-anyway",
+   "verdict": "true",
+   "entry": "pwscore__assertion-passes-anyway/self-comparison/true-title-to-be-self.ts",
+   "form": "self-comparison"
   },
   {
    "id": "unchecked-read/discarded-true-awaited-is-visible",
