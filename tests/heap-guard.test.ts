@@ -204,6 +204,7 @@ import { isMainThread } from 'node:worker_threads';
 const log = process.env.PWSCORE_TEST_GC_LOG;
 const who = process.env.PWSCORE_ANALYSIS_CHILD === '1' || !isMainThread ? 'worker' : 'main';
 const real = v8.setFlagsFromString;
+fs.appendFileSync(log, who + ' limit ' + Math.round(v8.getHeapStatistics().heap_size_limit / 1048576) + '\\n');
 v8.setFlagsFromString = (flag) => {
   fs.appendFileSync(log, who + ' flag ' + flag + '\\n');
   if (process.env.PWSCORE_TEST_GC_MODE === 'refuse') throw new Error('refused');
@@ -236,27 +237,39 @@ process.on('exit', () => {
     return dir;
   };
 
-  it('reached: the flag is switched on and off again, and no gc global is left in any thread', async () => {
+  // QAG-320: the analysis child is started with --max-old-space-size=<limit> as its last flag, so the engine
+  // holds the old generation to the limit whatever NODE_OPTIONS says. The child dies at the limit before a
+  // checkpoint can read more than the limit, so its second reading (the collector) is never needed: the
+  // child looks nothing up and toggles no engine flag. The main thread still reaches for it (memory handed back).
+  const limits = (log: string[], who: string): number[] =>
+    log.filter((l) => l.startsWith(`${who} limit `)).map((l) => Number(l.split(' ')[2]));
+
+  it('the child is held to the limit by the engine, not by NODE_OPTIONS; no engine flag is toggled in it and no gc global is left in any thread', async () => {
     const dir = suiteWithOneHeavyFile();
     const plain = await cli([dir, '--max-heap-mb', '256'], '--max-old-space-size=3072');
     const { run, log } = await withPreload([dir, '--max-heap-mb', '256'], '--max-old-space-size=3072', 'record');
     assert.equal(run.stderr, '');
     assert.equal(run.stdout, plain.stdout);
-    // Main thread (memory handed back before the worker) and worker (the guard's second reading): once each, on then off.
-    assert.deepEqual(log.filter((l) => l.startsWith('main')), ['main flag --expose-gc', 'main flag --no-expose-gc']);
-    assert.ok(log.includes('worker flag --expose-gc') && log.includes('worker flag --no-expose-gc'), log.join(';'));
+    assert.deepEqual(skips(run), ['b-00.spec.ts|worker-died|heap limit 256 MB', 'b-01.spec.ts|worker-died|heap limit 256 MB']);
+    // Main thread (memory handed back before the child): once each, on then off. The child: none.
+    assert.deepEqual(log.filter((l) => l.startsWith('main') && l.includes(' flag ')), ['main flag --expose-gc', 'main flag --no-expose-gc']);
+    assert.deepEqual(log.filter((l) => l.startsWith('worker') && l.includes(' flag ')), [], log.join(';'));
+    // The engine's limit in the child is the flag appended last (256 plus the young generation), far below the 3072 of NODE_OPTIONS.
+    const child = limits(log, 'worker');
+    assert.ok(child.length > 0, log.join(';'));
+    for (const mb of child) assert.ok(mb >= 256 && mb < 1024, `child heap_size_limit ${mb} MB`);
+    assert.ok(limits(log, 'main').every((mb) => mb >= 3072), log.join(';'));
     assert.equal(log.filter((l) => l.endsWith('GLOBAL')).length, 0, log.join(';'));
-    assert.equal(log.filter((l) => l.endsWith('--expose-gc')).length, log.filter((l) => l.endsWith('--no-expose-gc')).length);
   });
 
-  it('not reachable (the engine refuses the flag): the JSON is the same, byte for byte, with and without a limit hit', async () => {
+  it('the collector is refused (the engine refuses the flag): the JSON is the same, byte for byte, with and without a limit hit', async () => {
     const small = fits();
     const smallPlain = await cli([small], undefined);
     const smallRefused = await withPreload([small], '', 'refuse');
     assert.equal(smallRefused.run.code, 0, smallRefused.run.stderr);
     assert.equal(smallRefused.run.stderr, '');
     assert.equal(smallRefused.run.stdout, smallPlain.stdout);
-    assert.deepEqual(smallRefused.log, ['main flag --expose-gc']); // asked once, refused, never asked again
+    assert.deepEqual(smallRefused.log.filter((l) => l.includes(' flag ')), ['main flag --expose-gc']); // asked once, refused, never asked again
 
     const heavy = suiteWithOneHeavyFile();
     const heavyPlain = await cli([heavy, '--max-heap-mb', '256'], '--max-old-space-size=3072');
@@ -265,7 +278,7 @@ process.on('exit', () => {
     assert.equal(heavyRefused.run.stderr, '');
     assert.equal((JSON.parse(heavyRefused.run.stdout) as ScoreResult).status, 'partial');
     assert.equal(heavyRefused.run.stdout, heavyPlain.stdout);
-    assert.ok(heavyRefused.log.includes('worker flag --expose-gc'), heavyRefused.log.join(';'));
+    assert.ok(!heavyRefused.log.some((l) => l.startsWith('worker') && l.includes(' flag ')), heavyRefused.log.join(';'));
     assert.ok(!heavyRefused.log.some((l) => l.endsWith('--no-expose-gc')), heavyRefused.log.join(';'));
   });
 
