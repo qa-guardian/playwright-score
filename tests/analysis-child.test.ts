@@ -97,3 +97,34 @@ describe('a child that cannot be started', () => {
   });
 });
 
+describe('a child killed by SIGKILL', () => {
+  const entry = (body: string): URL => {
+    const file = path.join(tmp(), 'child.mjs');
+    fs.writeFileSync(file, `process.on('message', () => {});\n${body}`);
+    return pathToFileURL(file);
+  };
+  const watch = (child: AnalysisChild): Promise<Array<NodeJS.ErrnoException | number>> =>
+    new Promise((resolve) => {
+      const seen: Array<NodeJS.ErrnoException | number> = [];
+      child.on('error', (e: NodeJS.ErrnoException) => seen.push(e));
+      child.on('exit', (c: number) => {
+        seen.push(c);
+        resolve(seen);
+      });
+    });
+
+  it('that the parent did not send is a heap death (the kernel OOM killer)', async () => {
+    const child = new AnalysisChild(entry(`process.kill(process.pid, 'SIGKILL');`), { init: true }, 256);
+    const seen = await watch(child);
+    assert.equal((seen[0] as NodeJS.ErrnoException).code, 'ERR_WORKER_OUT_OF_MEMORY');
+    assert.equal(seen.length, 2);
+  });
+
+  it('that terminate() sent is not an error', async () => {
+    const child = new AnalysisChild(entry(`setInterval(() => {}, 1000);`), { init: true }, 256);
+    const errors: unknown[] = [];
+    child.on('error', (e) => errors.push(e));
+    await child.terminate();
+    assert.deepEqual(errors, []);
+  });
+});

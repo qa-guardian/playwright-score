@@ -96,7 +96,9 @@ export class AnalysisChild extends EventEmitter {
       this.exited = true;
       this.markGone();
       // V8's fatal out-of-memory abort: SIGABRT (code 134 where a shell reports it).
-      if (signal === 'SIGABRT' || code === 134) this.emit('error', Object.assign(new Error('out of memory'), { code: 'ERR_WORKER_OUT_OF_MEMORY' }));
+      // A SIGKILL we did not send is the kernel's OOM killer (a memory-capped pod): a heap death too,
+      // so the run stops instead of respawning into the same wall.
+      if (signal === 'SIGABRT' || code === 134 || (signal === 'SIGKILL' && !this.killedByUs)) this.emit('error', Object.assign(new Error('out of memory'), { code: 'ERR_WORKER_OUT_OF_MEMORY' }));
       this.emit('exit', code ?? 1);
     };
     // A failed spawn (EAGAIN, ENOENT, EACCES) emits only 'error': no 'exit', no 'disconnect'.
