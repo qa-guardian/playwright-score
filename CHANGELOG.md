@@ -13,9 +13,9 @@ case, and says so explicitly.
 ## 3.2.0 — UNRELEASED
 
 Scoring model v5 is unchanged: no rule weight, severity or tier moved, so 3.2.0
-is not a new scoring-model version. New findings can lower some suites' scores:
-`assertion-passes-anyway` reports a fifth form, and `missing-playwright-await`
-no longer clears a few promise shapes it used to miss. Presentation changes
+is not a new scoring-model version. Scores can still move: `assertion-passes-anyway`
+reports a fifth form, which can lower a suite's score, and `missing-playwright-await`
+no longer reports a few promise shapes that are handed on, which can raise one. Presentation changes
 (terminal colour, HTML report layout) do not touch piped text, JSON, markdown
 or SARIF output, which stays byte-identical to 3.1.0 apart from those findings.
 
