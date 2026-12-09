@@ -30,6 +30,7 @@ or SARIF output, which stays byte-identical to 3.1.0 apart from those findings.
 
 ### Fixed
 
+- **A heap-limited analysis worker can no longer take the whole scorer down (QAG-320).** The analysis ran in a worker thread, whose heap limit Node enforces with only a small allowance; a worker that allocated faster than that (a big file, or a collector starved of CPU under load) made V8 abort the whole process (`FATAL ERROR: Reached heap limit`) instead of ending the worker. The analysis now runs in a child process with its own heap limit, so an out-of-memory child only skips its batch as `worker-died`. Scores, findings and JSON output are unchanged.
 - **`missing-playwright-await`: a promise derived with `.then`/`.catch`/`.finally`, or stored with `Map.set`, is handed on too.** `const opened = armed.then(...)` that is later returned, and `STORE.set(page, armed)` for a later `get` and `await`, are no longer reported in shared files. A derived promise that is dropped keeps its finding.
 
 ### Changed

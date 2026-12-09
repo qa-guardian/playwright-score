@@ -871,7 +871,7 @@ async function scorePathsInner(options: ScoreOptions, texts: Map<string, string>
   }
 
   // The analysis itself (lint, triage, per-file metrics) lives in isolate.ts.
-  // By default it runs in a worker thread with a heap limit and, when the
+  // By default it runs in a child process with a heap limit and, when the
   // caller passes one, the time limit; a file the worker gives up on is listed
   // in `coverage` and the result is `partial`. Every file was classified
   // above, so a limit can only skip a file that is already a Playwright file.

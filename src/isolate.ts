@@ -16,7 +16,7 @@
  */
 import { analysisFiles, createSharedLinter } from './shared-lint.js';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { AnalysisChild, CHILD_MARK } from './analysis-child.js';
 import { dropFindingsOfSkipped, parseErrorFiles } from './coverage.js';
 import { createTriage } from './finding-triage.js';
 import { commonAncestorDir } from './fs-util.js';
@@ -273,7 +273,6 @@ export function toBatches(files: readonly string[], size = BATCH_SIZE): string[]
   return out;
 }
 
-const WORKER_MARK = 'pwscoreAnalysisWorker';
 
 /** The longest delay a timer takes (2^31 - 1 ms, about 24.8 days); Node turns a longer one into 1 ms. */
 export const MAX_TIMER_MS = 2 ** 31 - 1;
@@ -330,10 +329,12 @@ export async function analyzeIsolated(
   /** One worker: batches from `next` on, until all are done, the worker dies or the time limit passes. */
   const runWorker = (): Promise<WorkerEnd> =>
     new Promise((resolve) => {
-      const worker = new Worker(new URL(import.meta.url), {
-        workerData: { [WORKER_MARK]: true, input, maxHeapMb: limits.maxHeapMb, reportSetup: limits.onWorkerSetup !== undefined },
-        resourceLimits: { maxOldGenerationSizeMb: limits.maxHeapMb },
-      });
+      // A child process, not a worker thread: a heap death cannot abort the parent (QAG-320, analysis-child.ts).
+      const worker = new AnalysisChild(
+        new URL(import.meta.url),
+        { init: true, input, maxHeapMb: limits.maxHeapMb, reportSetup: limits.onWorkerSetup !== undefined },
+        heapLimitMb
+      );
       let settled = false;
       let timer: NodeJS.Timeout | undefined;
       const settle = (end: WorkerEnd): void => {
@@ -416,20 +417,31 @@ export async function analyzeIsolated(
   return { batches: done, skipped };
 }
 
-/** Worker side: one batch in, one result out. */
+/** Child side: one batch in, one result out. */
 function serve(): void {
-  const { input, maxHeapMb, reportSetup } = workerData as { input: AnalysisInput; maxHeapMb: number; reportSetup?: boolean };
-  setUpWorker(maxHeapMb);
-  if (reportSetup) parentPort!.postMessage({ setup: readWorkerSetup() });
-  const analyze = createAnalyzer(input);
-  parentPort!.on('message', (files: string[]) => {
+  delete process.env[CHILD_MARK];
+  const send = process.send!.bind(process);
+  // An uncaught error (a rejection of a batch included) ends the child; the parent skips the batch as `worker-died`.
+  // Only the error's name is sent, never its message.
+  process.on('uncaughtException', (error: unknown) => {
+    const name = (error as { name?: unknown } | undefined)?.name;
+    send({ pwscoreDeath: { name: typeof name === 'string' ? name : undefined } }, () => process.exit(1));
+  });
+  process.on('disconnect', () => process.exit(1));
+  let analyze: ((files: string[]) => Promise<BatchResult>) | undefined;
+  process.on('message', (message: unknown) => {
+    if (!Array.isArray(message)) {
+      const { input, maxHeapMb, reportSetup } = (message as { input: AnalysisInput; maxHeapMb: number; reportSetup?: boolean });
+      setUpWorker(maxHeapMb);
+      if (reportSetup) send({ setup: readWorkerSetup() });
+      analyze = createAnalyzer(input);
+      return;
+    }
     resetRuleCrashes();
-    // A rejection is left unhandled on purpose: it ends the worker, and the
-    // main thread skips the batch as `worker-died`.
-    void analyze(files).then((result) => {
-      parentPort!.postMessage({ ...result, crashes: summarizeRuleCrashes() });
+    void analyze!(message as string[]).then((result) => {
+      send({ ...result, crashes: summarizeRuleCrashes() });
     });
   });
 }
 
-if (!isMainThread && parentPort && (workerData as Record<string, unknown> | null)?.[WORKER_MARK] === true) serve();
+if (process.env[CHILD_MARK] === '1' && typeof process.send === 'function') serve();

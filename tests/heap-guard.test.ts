@@ -202,7 +202,7 @@ describe('QAG-287 S5c: the collector is optional, and reaching it leaves nothing
 import fs from 'node:fs';
 import { isMainThread } from 'node:worker_threads';
 const log = process.env.PWSCORE_TEST_GC_LOG;
-const who = isMainThread ? 'main' : 'worker';
+const who = process.env.PWSCORE_ANALYSIS_CHILD === '1' || !isMainThread ? 'worker' : 'main';
 const real = v8.setFlagsFromString;
 v8.setFlagsFromString = (flag) => {
   fs.appendFileSync(log, who + ' flag ' + flag + '\\n');

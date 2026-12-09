@@ -10,8 +10,8 @@ import { BATCH_SIZE, DEATH_GRACE_MS } from '../src/isolate.js';
 
 // QAG-287 FIX1 R2: a worker that dies of an error that is not the heap limit loses only the
 // batch it had; a fresh worker takes the later batches (src/isolate.ts, analyzeIsolated). The
-// error is injected in the worker thread by a preload (`--import`, which every worker inherits
-// with the execArgv). A patch made in this test's own thread would never reach the worker.
+// error is injected in the analysis child process by a preload (`--import`, which the child inherits
+// with the execArgv). A patch made in this test's own process would never reach the child.
 // - mode `batch`: the first batch that names the marked file throws on arrival.
 // - mode `after-result`: the worker posts the result of the batch that names the marked file,
 //   then dies of an uncaught error before it is sent another batch.
@@ -26,31 +26,31 @@ after(() => {
 
 const PRELOAD = `import fs from 'node:fs';
 import path from 'node:path';
-import { isMainThread, parentPort } from 'node:worker_threads';
 const { PWSCORE_TEST_FAIL_FILE: file, PWSCORE_TEST_FAIL_MODE: mode, PWSCORE_TEST_DEAD_MARK: dead } = process.env;
 const die = () => {
   fs.writeFileSync(dead, '');
   throw new Error('injected worker error');
 };
-if (!isMainThread && parentPort) {
-  const on = parentPort.on.bind(parentPort);
-  parentPort.on = (event, listener) =>
+if (process.env.PWSCORE_ANALYSIS_CHILD === '1' && process.send) {
+  const on = process.on.bind(process);
+  process.on = (event, listener) =>
     on(event, event !== 'message' || mode !== 'batch' ? listener : (files) => {
       if (Array.isArray(files) && files.some((f) => typeof f === 'string' && path.basename(f) === file)) die();
       return listener(files);
     });
-  const post = parentPort.postMessage.bind(parentPort);
-  parentPort.postMessage = (message, ...rest) => {
-    post(message, ...rest);
+  const post = process.send.bind(process);
+  process.send = (message, ...rest) => {
+    const sent = post(message, ...rest);
     if (mode === 'after-result' && Array.isArray(message?.facts) && message.facts.some((f) => path.basename(f.rel) === file)) die();
+    return sent;
   };
 }
 `;
 const DRIVER = `import fs from 'node:fs';
 import path from 'node:path';
-import { Worker } from 'node:worker_threads';
 const [isolateUrl, indexUrl, dir, withScore] = process.argv.slice(2);
 const { analyzeIsolated, startTimeLimit, DEFAULT_MAX_HEAP_MB, DEATH_GRACE_MS } = await import(isolateUrl);
+const { AnalysisChild: Worker } = await import(new URL('analysis-child.js', isolateUrl).href);
 const { scorePaths } = await import(indexUrl);
 const abs = fs.readdirSync(dir).sort().map((f) => path.join(dir, f));
 const input = {
