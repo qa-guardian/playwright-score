@@ -189,9 +189,9 @@ export function nextSteps(groups: RuleGroup[], extra: string[] = []): string[] {
 export function renderBars(result: ScoreResult): string {
   const bars = DIMENSIONS.map((d) => {
     const v = result.dimensions[d.key] ?? 0;
-    return `<div class="dim" title="${escapeHtml(d.meaning)}"><div class="dimhead"><span>${d.label}</span><strong>${v}</strong></div>
-<div class="bar" role="img" aria-label="${d.label} ${v} out of 100"><span style="width:${Math.max(0, Math.min(100, v))}%"></span></div>
-<p class="muted sr-only">${escapeHtml(d.meaning)}</p></div>`;
+    return `<div class="dim"><div class="dimhead"><span>${d.label}</span><strong>${v}</strong></div>
+<div class="bar" role="img" aria-label="${d.label} ${v} out of 100" aria-describedby="dimdesc-${d.key}"><span style="width:${Math.max(0, Math.min(100, v))}%"></span></div>
+<p class="dimdesc" id="dimdesc-${d.key}">${escapeHtml(d.meaning)}</p></div>`;
   }).join('\n');
   return `<h2>Score by area</h2>\n<div class="dims">\n${bars}\n</div>`;
 }

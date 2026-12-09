@@ -13,6 +13,18 @@ export const DIFF_FLAGS: readonly string[] = ['--json', '--max-drop', '--path', 
 /** Scoring options that have no meaning for a diff. */
 const REFUSED = new Set(['--threshold', '--fail-on', '--markdown-out', '--name', '--advice']);
 
+/** Shared options help minus the ones diff refuses and `--no-color` (diff output is never coloured), continuation lines included. */
+function diffOptionsHelp(): string {
+  const hidden = /^ {2}--(threshold|fail-on|markdown-out|name|advice|no-color)\b/;
+  const out: string[] = [];
+  let skipping = false;
+  for (const l of optionsHelp().split('\n')) {
+    if (l.startsWith('  -')) skipping = hidden.test(l);
+    if (!skipping) out.push(l);
+  }
+  return out.join('\n');
+}
+
 export const DIFF_HELP = `playwright-score diff — what a change did to the spec quality score
 
 Usage:
@@ -33,10 +45,7 @@ Options:
   --fail-on-changes           Also fail on a deleted test, an added skip or fixme,
                               fewer assertions, a weaker matcher or a timeout
                               raised 2x or more in a test
-${optionsHelp()
-  .split('\n')
-  .filter((l) => !/^ {2}--(threshold|fail-on|markdown-out|name|advice)\b/.test(l))
-  .join('\n')}
+${diffOptionsHelp()}
 
 Exit codes:
   0  no certain finding is new in <head>, the score did not drop past

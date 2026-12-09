@@ -169,13 +169,14 @@ npx -p @qaguardian/playwright-score pwscore ./tests
 | `--threshold <n>` | Also fail when the score is below n (0–100). Without it the score does not fail the gate |
 | `--allow-partial` | Let a partial result (a file was skipped) pass, also one where a limit left nothing scored (score 0; `status` says `partial`). A not-scored result never passes |
 | `--advice` | Also show advisory findings and the reasons for findings not decided automatically (text, markdown, report). JSON always has every finding |
-| `--format text\|json\|markdown\|sarif\|report` | Output format (default `text`; `report` is a self-contained one-page HTML suite report) |
+| `--format text\|json\|markdown\|sarif\|report` | Output format (default `text`; `report` is a self-contained one-page HTML suite report: a summary page that prints on one A4 or Letter sheet, with the top findings kept compact on a phone screen) |
 | `--out <file>`, `--output <file>` | Write the report to a file |
 | `--markdown-out <file>` | Also write the markdown report to file, from the same run (for example with `--format json --out <file>`) |
 | `--name <suite name>` | Suite name for the report headline (default: the directory basename) |
 | `--max-seconds <n>` | Time limit for the whole run, counted from the start. No default: without it a run is never cut short. Finding the files always finishes; after that no new step starts once the limit has passed. Files not analysed in time are skipped and the result is partial (with reason `limit-reached` and score 0 when no test was scored in time) |
 | `--max-heap-mb <n>` | Heap limit of the analysis worker. Default 4608, the same on every machine; a whole number from 64 to 65536. The batch that hits it and every later batch are skipped (`worker-died`) |
 | `--changed-since <git-ref>` | Score only the spec files changed since the ref, and the specs that import a changed shared file. See [Scoring only what changed](#scoring-only-what-changed) |
+| `--no-color` | Never colour the text output. Text output is coloured (grade, PASS/FAIL, section headings) only when stdout is a terminal. A non-empty `NO_COLOR` environment variable also turns colour off, `FORCE_COLOR` (other than `0`/`false`) turns it on when piped. JSON, markdown, SARIF and the HTML report are never coloured, and neither is a file written with `--out` |
 | `--no-shared` | Do not check the shared files the specs import (see [Shared code](#shared-code)) |
 | `--shared` | Check the shared files (the default) |
 | `--version`, `-v` | Print the version |

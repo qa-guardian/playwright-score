@@ -492,6 +492,8 @@ describe('diff: usage', () => {
     assert.equal(r.status, 0);
     assert.match(r.out, /pwscore diff <base> <head>/);
     assert.doesNotMatch(r.out, /--threshold/);
+    assert.doesNotMatch(r.out, /--no-color/);
+    assert.doesNotMatch(r.out, /Never colour|NO_COLOR/);
   });
   it('parses the shared scoring options', () => {
     const a = parseDiffArgs(['a', 'b', '--max-seconds', '30', '--json', '--no-shared', '--max-drop', '5']);

@@ -10,6 +10,34 @@ parsing accuracy, not grading policy — can still move a suite's score
 without itself being a new model version; 2.1.0 below is exactly that
 case, and says so explicitly.
 
+## Unreleased
+
+No rule, weight, severity or score changed: output presentation only. Piped text,
+JSON, markdown and SARIF output is byte-identical to 3.1.0.
+
+### Added
+
+- **Terminal colour for the text output.** The grade, PASS/FAIL and the section
+  headings are coloured when stdout is a terminal. `NO_COLOR` (any non-empty
+  value) and the new `--no-color` flag turn it off; `FORCE_COLOR` turns it on when
+  piped. JSON, markdown, SARIF, the HTML report and files written with `--out`
+  are never coloured.
+
+### Changed
+
+- **HTML report: area descriptions are visible.** Each area bar (Reliability,
+  Checks, ...) now has its one-line description printed under it on screen instead
+  of in a tooltip only, and the bar points to it with `aria-describedby`, so screen
+  readers get it at every width (on a phone it is clipped off-screen, not removed).
+  The printed sheet leaves the descriptions out and lays the area bars four to a
+  row. Measured with the longest copy, all five header notes (not-decided,
+  advisory, scope, rule-crash and partial lines), skipped files and a scope
+  fallback reason in headless Chromium: the print summary ends inside the first
+  page at Letter and A4 (14 mm margins), with at least 35 px to spare on Letter.
+- **HTML report on a phone.** At narrow widths the areas sit two to a row and the
+  top findings drop their explanation line; the Definite/Likely legend stays. The
+  explanation stays on wider screens and in print.
+
 ## 3.1.0 — 2026-11-26
 
 Scoring model v5 is unchanged: no rule weight, severity or tier moved, so 3.1.0
