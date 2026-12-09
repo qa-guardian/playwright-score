@@ -1,25 +1,27 @@
 /**
- * Holds the analysis worker to its heap limit when the engine does not.
+ * Holds the analysis child to its heap limit when the engine does not.
  *
- * A worker's `resourceLimits.maxOldGenerationSizeMb` is the limit only while
- * the process runs without `--max-old-space-size`. With that flag (on the
- * command line or in `NODE_OPTIONS`) the engine applies the flag's value to
- * every thread and ignores the worker's own limit. A lower flag value still
- * ends the worker alone, as its own limit would. A higher one would let the
- * worker grow past the limit it was given: this guard is for that case.
+ * The analysis runs in a child process (src/analysis-child.ts) started with
+ * `--max-old-space-size=<limit>`. The engine enforces that flag on the old
+ * generation: a child that reaches it dies alone (SIGABRT) and the parent
+ * reports the batch as `worker-died`. This software guard is the second line,
+ * and it can arm only when the engine's limit sits more than the young
+ * generation's allowance above the limit we want: a large
+ * `--max-semi-space-size` (user flag or `NODE_OPTIONS`) grows the heap limit
+ * the engine reports past the old-generation limit, so the old generation
+ * alone is measured here instead.
  *
- * The guard is armed only when the worker starts with more heap than its
- * limit allows for. Armed, it measures the old generation at checkpoints
- * (after each parse, after the lint of a batch, after triage, after each
- * file's metrics). Over the limit, it asks for one full collection and
- * measures again, so garbage the engine had no reason to collect yet does not
- * count; still over, it ends the worker with `HEAP_LIMIT_EXIT`, which the
- * main thread reports exactly as a worker the engine ended.
+ * Armed, it measures the old generation at checkpoints (after each parse,
+ * after the lint of a batch, after triage, after each file's metrics). Over
+ * the limit, it asks for one full collection and measures again, so garbage
+ * the engine had no reason to collect yet does not count; still over, it ends
+ * the child with `HEAP_LIMIT_EXIT`, which the parent reports exactly as a
+ * child the engine ended.
  *
  * Granularity: the limit is checked between steps, not inside one. A single
  * parse, or the rules' pass over one file, can go over the limit before the
  * next checkpoint sees it; the process's own limit still bounds that.
- * Not armed (no flag, or a flag at or below the limit), nothing here runs.
+ * Not armed (the usual case), nothing here runs.
  */
 import v8 from 'node:v8';
 import vm from 'node:vm';
@@ -119,13 +121,13 @@ export function releaseMemory(): boolean {
 }
 
 /**
- * The old-generation limit the engine really holds the worker to, in MB.
+ * The old-generation limit the engine really holds the analysis child to, in MB.
  *
- * `--max-old-space-size` (in `NODE_OPTIONS` or on the command line; the
- * command line wins, and the last one given wins) applies to every thread. A
- * value below `maxHeapMb` ends the worker at that value, so that value is the
- * one a `worker-died` detail names. No flag, or one at or above `maxHeapMb`:
- * `maxHeapMb` itself (heap guard above).
+ * The child is started with `--max-old-space-size=<this value>`, and the engine
+ * enforces it. The user's own `--max-old-space-size` (in `NODE_OPTIONS` or on
+ * the command line; the command line wins, and the last one given wins) below
+ * `maxHeapMb` is the smaller limit, and so the value a `worker-died` detail
+ * names. No flag, or one at or above `maxHeapMb`: `maxHeapMb` itself.
  */
 export function effectiveHeapLimitMb(
   maxHeapMb: number,

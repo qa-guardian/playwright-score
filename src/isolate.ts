@@ -1,18 +1,19 @@
 /**
  * The analysis of a run's files (lint, triage, per-file metrics), and the
- * worker thread it runs in.
+ * child process it runs in.
  *
- * Discovery and classification are finished in the main thread before this
- * module sees a file. The worker is a guard around the analysis only: a file
- * it gives up on (the time limit passed, or the worker ran out of heap or
+ * Discovery and classification are finished in the main process before this
+ * module sees a file. The child is a guard around the analysis only: a file
+ * it gives up on (the time limit passed, or the child ran out of heap or
  * died) was already classified as a Playwright file, is listed in `coverage`
  * and makes the result `partial`. It never moves a file into or out of
  * `skippedFiles`.
  *
- * Results do not depend on the machine: files go to the worker in sorted
- * batches of a fixed size, one batch at a time, and the batch results are
- * merged in batch order, so the output equals the in-process analysis
- * whenever no limit is hit.
+ * The child is a forked copy of this module (src/analysis-child.ts): it has
+ * its own heap, so running out of it ends only the child. Results do not
+ * depend on the machine: files go to the child in sorted batches of a fixed
+ * size, one batch at a time, and the batch results are merged in batch order,
+ * so the output equals the in-process analysis whenever no limit is hit.
  */
 import { analysisFiles, createSharedLinter } from './shared-lint.js';
 import path from 'node:path';
@@ -290,7 +291,7 @@ function deathEnd(error: unknown, maxHeapMb: number): WorkerEnd {
 }
 
 /**
- * Runs the analysis in a worker thread, batch by batch.
+ * Runs the analysis in a child process, batch by batch.
  *
  * - The time limit passes (it is checked before each batch, and a timer stops
  *   a batch in flight; a worker already noted as dead is left to its 'exit',
