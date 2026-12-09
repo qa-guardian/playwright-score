@@ -64,6 +64,7 @@ interface DeathNote {
 export class AnalysisChild extends EventEmitter {
   private readonly child: ChildProcess;
   private exited = false;
+  private killedByUs = false;
   private readonly gone: Promise<void>;
   private markGone: () => void = () => undefined;
 
@@ -79,7 +80,6 @@ export class AnalysisChild extends EventEmitter {
     });
     // Not an emitter listener: the parent clears those before it stops the child.
     this.gone = new Promise((resolve) => (this.markGone = resolve));
-    this.child.on('error', (e) => this.emit('error', e));
     this.child.on('message', (m) => {
       const note = (m as Partial<DeathNote> | null)?.pwscoreDeath;
       if (note) this.emit('error', Object.assign(new Error('worker error'), { name: note.name ?? 'Error' }));
@@ -99,6 +99,16 @@ export class AnalysisChild extends EventEmitter {
       if (signal === 'SIGABRT' || code === 134) this.emit('error', Object.assign(new Error('out of memory'), { code: 'ERR_WORKER_OUT_OF_MEMORY' }));
       this.emit('exit', code ?? 1);
     };
+    // A failed spawn (EAGAIN, ENOENT, EACCES) emits only 'error': no 'exit', no 'disconnect'.
+    // Without a pid there is nothing to wait for, so the end is declared here.
+    this.child.on('error', (e) => {
+      this.emit('error', e);
+      if (this.child.pid === undefined) {
+        exitSeen = true;
+        disconnected = true;
+        finish();
+      }
+    });
     this.child.on('exit', (c, s) => {
       code = c;
       signal = s;
@@ -109,7 +119,7 @@ export class AnalysisChild extends EventEmitter {
       disconnected = true;
       finish();
     });
-    this.child.send(init);
+    if (this.child.connected) this.child.send(init, () => undefined);
   }
 
   postMessage(value: Serializable): void {
@@ -118,6 +128,7 @@ export class AnalysisChild extends EventEmitter {
 
   async terminate(): Promise<number> {
     if (!this.exited) {
+      this.killedByUs = true;
       this.child.kill('SIGKILL');
       await this.gone;
     }

@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { childExecArgv } from '../src/analysis-child.js';
+import { AnalysisChild, childExecArgv, spawnSeam } from '../src/analysis-child.js';
+import { analyzeIsolated, BATCH_SIZE, DEFAULT_MAX_HEAP_MB, startTimeLimit, type AnalysisInput } from '../src/isolate.js';
 
 // QAG-320 review: how the analysis child is started and how its end is read.
 
@@ -50,6 +51,49 @@ describe('the parent was started with node -e', () => {
     const { stdout } = await run(process.execPath, ['-e', code], { timeout: 60_000 });
     assert.deepEqual(JSON.parse(stdout.trim().split('\n').pop()!), { status: 'scored', files: 1 });
     assert.equal(fs.readFileSync(marker, 'utf8'), 'x', 'the eval code ran once');
+  });
+});
+
+describe('a child that cannot be started', () => {
+  it('ends with exit after its error, and terminate() returns', async () => {
+    spawnSeam.execPath = path.join(tmp(), 'no-such-node');
+    try {
+      const child = new AnalysisChild(new URL('file:///unused.js'), { init: true }, 256);
+      const events: string[] = [];
+      child.on('error', (e: NodeJS.ErrnoException) => events.push(`error:${e.code}`));
+      child.on('exit', (c) => events.push(`exit:${c}`));
+      await child.terminate();
+      assert.deepEqual(events, ['error:ENOENT', 'exit:1']);
+    } finally {
+      delete spawnSeam.execPath;
+    }
+  });
+
+  it('a run whose children never start finishes with every batch worker-died', async () => {
+    const dir = tmp();
+    const names = Array.from({ length: BATCH_SIZE + 2 }, (_, i) => `f-${String(i).padStart(2, '0')}.spec.ts`);
+    for (const n of names) fs.writeFileSync(path.join(dir, n), GOOD(n));
+    const abs = names.map((n) => path.join(dir, n));
+    const input: AnalysisInput = {
+      files: abs,
+      sources: new Map(abs.map((f) => [f, fs.readFileSync(f, 'utf8')])),
+      importedFiles: new Map(),
+      filesBase: dir,
+      importBoundary: dir,
+      profile: 'standard',
+      cwd: dir,
+      assertFunctionNamesByFile: new Map(abs.map((f) => [f, []])),
+      testAliasNames: [],
+    };
+    spawnSeam.execPath = path.join(dir, 'no-such-node');
+    try {
+      const out = await analyzeIsolated(input, { maxHeapMb: DEFAULT_MAX_HEAP_MB, time: startTimeLimit(60) });
+      assert.equal(out.batches.length, 0);
+      assert.deepEqual(out.skipped.map((s) => s.file), abs);
+      assert.deepEqual([...new Set(out.skipped.map((s) => `${s.reason}|${s.detail}`))], ['worker-died|worker error (Error)']);
+    } finally {
+      delete spawnSeam.execPath;
+    }
   });
 });
 
