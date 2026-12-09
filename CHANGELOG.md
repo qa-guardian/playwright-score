@@ -10,6 +10,12 @@ parsing accuracy, not grading policy — can still move a suite's score
 without itself being a new model version; 2.1.0 below is exactly that
 case, and says so explicitly.
 
+## Unreleased
+
+### Added
+
+- **`assertion-passes-anyway` has a fifth form, `self-comparison`.** `expect(t).toBe(t)`, and `toEqual` / `toStrictEqual`, where the expected value is the same variable or plain property path as the value under test, passes whatever the page shows. It is reported as a likely finding. Two reads (`expect(await page.title()).toBe(await page.title())`), two different variables and a negated matcher are not reported. No rule weight, severity or tier changes, but a suite with this shape gets a new warning, so its score can go down.
+
 ## 3.1.0 — 2026-11-26
 
 Scoring model v5 is unchanged: no rule weight, severity or tier moved, so 3.1.0
