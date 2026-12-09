@@ -637,9 +637,28 @@ function flowsOut(t: Tree, n: N): boolean {
         continue;
       case 'AssignmentExpression':
         return q.right === cur && q.left?.type === 'MemberExpression' && q.left.object?.type === 'ThisExpression';
+      case 'MemberExpression': {
+        // `fetched.then(...)` / `.catch(...)` / `.finally(...)`: the derived promise carries on; follow it.
+        if (q.object !== cur || q.computed || !/^(then|catch|finally)$/.test(q.property?.name ?? '')) return false;
+        const call = t.parent(q);
+        if (call?.type !== 'CallExpression' || call.callee !== q) return false;
+        const decl = t.parent(call);
+        if (decl?.type === 'VariableDeclarator' && decl.init === call && decl.id?.type === 'Identifier') {
+          const derived = decl.id.name as string;
+          const fn = t.enclosingFunction(call) ?? t.root;
+          const start = (call.loc as { start: { line: number } }).start.line;
+          return t.some(fn, (x) => x.type === 'Identifier' && x.name === derived && x !== decl.id &&
+            (x.loc as { start: { line: number } }).start.line >= start && flowsOut(t, x));
+        }
+        cur = call;
+        continue;
+      }
       case 'CallExpression': {
         if (!(q.arguments as N[]).includes(cur)) return false;
         const c = q.callee;
+        // `STORE.set(key, promise)` on a Map or WeakMap: stored for a later `get` + await.
+        if (c?.type === 'MemberExpression' && !c.computed && c.property?.name === 'set' && c.object?.type === 'Identifier' &&
+            (q.arguments as N[]).length === 2 && q.arguments[1] === cur) return true;
         if (c?.type === 'MemberExpression' && c.object?.type === 'Identifier' && c.object.name === 'Promise' && /^(all|race|allSettled|any)$/.test(c.property?.name)) {
           cur = q;
           continue;
