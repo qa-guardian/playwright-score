@@ -22,6 +22,40 @@ import { fileURLToPath } from 'node:url';
 /** Set in the child's environment; the child removes it on start. */
 export const CHILD_MARK = 'PWSCORE_ANALYSIS_CHILD';
 
+/** Test seam: the executable the child is started with (undefined: this process's own). */
+export const spawnSeam: { execPath?: string } = {};
+
+const EVAL_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-pe', '-ep']);
+const DROPPED_FLAG = /^(?:--inspect|--debug|--test|--watch)/;
+const DROPPED_SHORT = new Set(['-c', '--check', '-i', '--interactive']);
+
+/**
+ * The parent's `execArgv` for the child. Node's `fork` strips the parent's `-e/-p CODE` only when
+ * `execArgv` is the parent's own array, and ours is a copy: left in, the child would run the
+ * user's eval code instead of this module. Debugger flags (a child that waits for a debugger, or
+ * fights over its port, hangs silently) and test-runner or watch flags are dropped too. Loaders
+ * (--import, --require, --loader) and memory flags stay.
+ */
+export function childExecArgv(parent: readonly string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < parent.length; i++) {
+    const arg = parent[i];
+    if (EVAL_FLAGS.has(arg)) {
+      i++; // the code
+    } else if (/^(?:--eval|--print)=/.test(arg)) {
+      // code inline
+    } else if (DROPPED_SHORT.has(arg)) {
+      // no value
+    } else if (DROPPED_FLAG.test(arg)) {
+      // A separate value (`--inspect-port 9229`, `--test-reporter spec`) would be read as a script.
+      if (!arg.includes('=') && i + 1 < parent.length && !parent[i + 1].startsWith('-')) i++;
+    } else {
+      out.push(arg);
+    }
+  }
+  return out;
+}
+
 /** What the child sends when it dies of an uncaught error (never the message: it can carry a path). */
 interface DeathNote {
   pwscoreDeath: { name?: string };
@@ -36,20 +70,21 @@ export class AnalysisChild extends EventEmitter {
   constructor(entry: URL, init: Serializable, maxHeapMb: number) {
     super();
     this.child = fork(fileURLToPath(entry), [], {
+      ...(spawnSeam.execPath ? { execPath: spawnSeam.execPath } : {}),
       // The flag goes last: on the command line the last one wins, and it beats NODE_OPTIONS.
-      execArgv: [...process.execArgv, `--max-old-space-size=${maxHeapMb}`],
+      execArgv: [...childExecArgv(process.execArgv), `--max-old-space-size=${maxHeapMb}`],
       env: { ...process.env, [CHILD_MARK]: '1' },
       serialization: 'advanced',
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
     // Not an emitter listener: the parent clears those before it stops the child.
     this.gone = new Promise((resolve) => (this.markGone = resolve));
+    this.child.on('error', (e) => this.emit('error', e));
     this.child.on('message', (m) => {
       const note = (m as Partial<DeathNote> | null)?.pwscoreDeath;
       if (note) this.emit('error', Object.assign(new Error('worker error'), { name: note.name ?? 'Error' }));
       else this.emit('message', m);
     });
-    this.child.on('error', (e) => this.emit('error', e));
     // 'disconnect' comes after every message the child sent has been read, so a result sent
     // before the exit is never lost; 'exit' of the process alone could come before it.
     let code: number | null = null;
