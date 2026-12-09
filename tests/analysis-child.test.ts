@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { AnalysisChild, childExecArgv, spawnSeam } from '../src/analysis-child.js';
+import { AnalysisChild, childExecArgv, childNodeOptions, spawnSeam } from '../src/analysis-child.js';
 import { analyzeIsolated, BATCH_SIZE, DEFAULT_MAX_HEAP_MB, startTimeLimit, type AnalysisInput } from '../src/isolate.js';
 
 // QAG-320 review: how the analysis child is started and how its end is read.
@@ -37,6 +37,22 @@ describe('childExecArgv: what the child inherits', () => {
   it('keeps loaders and memory flags', () => {
     const keep = ['--import', 'a.mjs', '--require', 'b.cjs', '--loader=c.mjs', '--max-old-space-size=256', '--max-semi-space-size', '16', '--enable-source-maps'];
     assert.deepEqual(childExecArgv(keep), keep);
+  });
+
+  it('drops --input-type in both spellings (it only applies to eval code)', () => {
+    assert.deepEqual(childExecArgv(['--input-type=module', '-e', 'x', '--import', 'a.mjs']), ['--import', 'a.mjs']);
+    assert.deepEqual(childExecArgv(['--input-type', 'module', '--enable-source-maps']), ['--enable-source-maps']);
+  });
+});
+
+describe('childNodeOptions: the NODE_OPTIONS the child inherits', () => {
+  it('drops debugger flags and keeps everything else as written', () => {
+    assert.equal(childNodeOptions('--inspect-brk=0'), undefined);
+    assert.equal(childNodeOptions('--max-old-space-size=3072 --inspect-brk --require ./r.cjs'), '--max-old-space-size=3072 --require ./r.cjs');
+    assert.equal(childNodeOptions('--inspect-port 9229 --enable-source-maps --debug-port=1'), '--enable-source-maps');
+    assert.equal(childNodeOptions('--import ./inspector-tools.mjs'), '--import ./inspector-tools.mjs');
+    assert.equal(childNodeOptions('--max-old-space-size=512'), '--max-old-space-size=512');
+    assert.equal(childNodeOptions(undefined), undefined);
   });
 });
 

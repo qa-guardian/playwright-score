@@ -26,7 +26,8 @@ export const CHILD_MARK = 'PWSCORE_ANALYSIS_CHILD';
 export const spawnSeam: { execPath?: string } = {};
 
 const EVAL_FLAGS = new Set(['-e', '--eval', '-p', '--print', '-pe', '-ep']);
-const DROPPED_FLAG = /^(?:--inspect|--debug|--test|--watch)/;
+// --input-type only applies to eval/stdin code; on Node 18 it also makes a file entry fail to load.
+const DROPPED_FLAG = /^(?:--inspect|--debug|--test|--watch|--input-type)/;
 const DROPPED_SHORT = new Set(['-c', '--check', '-i', '--interactive']);
 
 /**
@@ -56,9 +57,31 @@ export function childExecArgv(parent: readonly string[]): string[] {
   return out;
 }
 
+/**
+ * The parent's NODE_OPTIONS for the child, without debugger flags: NODE_OPTIONS accepts
+ * --inspect-brk, and a child started with it waits for a debugger forever (or, on a taken port,
+ * exits at once). Everything else is kept as written. Undefined when nothing is left.
+ */
+export function childNodeOptions(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const kept = value
+    .replace(/(^|\s)--(?:inspect|debug)[^\s=]*(?:=\S*|\s+\d+(?=\s|$))?/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return kept === '' ? undefined : kept;
+}
+
 /** What the child sends when it dies of an uncaught error (never the message: it can carry a path). */
 interface DeathNote {
   pwscoreDeath: { name?: string };
+}
+
+function childEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env, [CHILD_MARK]: '1' };
+  const nodeOptions = childNodeOptions(env.NODE_OPTIONS);
+  if (nodeOptions === undefined) delete env.NODE_OPTIONS;
+  else env.NODE_OPTIONS = nodeOptions;
+  return env;
 }
 
 export class AnalysisChild extends EventEmitter {
@@ -74,7 +97,7 @@ export class AnalysisChild extends EventEmitter {
       ...(spawnSeam.execPath ? { execPath: spawnSeam.execPath } : {}),
       // The flag goes last: on the command line the last one wins, and it beats NODE_OPTIONS.
       execArgv: [...childExecArgv(process.execArgv), `--max-old-space-size=${maxHeapMb}`],
-      env: { ...process.env, [CHILD_MARK]: '1' },
+      env: childEnv(),
       serialization: 'advanced',
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     });
@@ -131,7 +154,9 @@ export class AnalysisChild extends EventEmitter {
   async terminate(): Promise<number> {
     if (!this.exited) {
       this.killedByUs = true;
-      this.child.kill('SIGKILL');
+      // No pid: the spawn failed and its 'error' is still on the way. Never kill() then: on a
+      // handle without a process, older Node can signal pid 0, the whole process group.
+      if (this.child.pid !== undefined) this.child.kill('SIGKILL');
       await this.gone;
     }
     return 0;
