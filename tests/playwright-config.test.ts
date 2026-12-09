@@ -260,7 +260,8 @@ describe('QAG-230: testDirEscapesRepo does not false-positive on a nonexistent t
         'a nonexistent testDir must not be reported as escaping the repo'
       );
     } finally {
-      fs.rmSync(linkedRepoRoot, { force: true });
+      // unlink, not rmSync: under node 24 rmSync throws "Path is a directory" on a symlink to a directory.
+      if (fs.lstatSync(linkedRepoRoot, { throwIfNoEntry: false })) fs.unlinkSync(linkedRepoRoot);
       fs.rmSync(realBase, { recursive: true, force: true });
     }
   });
