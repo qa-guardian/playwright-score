@@ -175,6 +175,22 @@ export const passesRegardlessRows: readonly RuleRow[] = [
     dimension: 'assertions',
     label: 'medium',
   },
+  // Convention: an assertion compares a value with itself (no docs sentence; the value is the same on both sides by construction).
+  {
+    rule: 'pwscore/assertion-passes-anyway',
+    form: 'self-comparison',
+    family: 'passes-regardless',
+    design: 'likely',
+    basis: 'convention',
+    docs: 'https://playwright.dev/docs/best-practices',
+    bcEligible: false,
+    title: 'Assertion that compares a value with itself',
+    what: 'The value under test and the expected value are the same variable, so the assertion cannot fail.',
+    why: 'A value always equals itself, so the check passes whatever the page shows and the test gives false confidence.',
+    fix: 'Compare against a fixed expected value, or against a second, independent read of the page.',
+    dimension: 'assertions',
+    label: 'medium',
+  },
   {
     // QAG-287 S7a (src/rules/no-floating-callback-assertion.ts). No precision row yet: likely until measured.
     rule: 'pwscore/no-floating-callback-assertion',

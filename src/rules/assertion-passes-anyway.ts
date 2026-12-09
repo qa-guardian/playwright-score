@@ -1,5 +1,5 @@
 /**
- * Assertions that pass on almost any page. Four forms, each its own cell:
+ * Assertions that pass on almost any page. Five forms, each its own cell:
  *
  *  root-content    `expect(<root>).toBeVisible()` / `.toBeAttached()` / `.not.toBeEmpty()`, where <root> is
  *                  `x.locator('body' | 'html' | ':root')` with no options, directly or through a const. The
@@ -17,6 +17,11 @@
  *                  submit or reset (rules/input-selector.ts): `x.locator('<css>')`, through `first()`, `last()`,
  *                  `nth(n)` or a const. An input has no text, so the check passes whatever was typed into it.
  *
+ *  self-comparison  `expect(t).toBe(t)` (also `toEqual`, `toStrictEqual`): the value under test and the expected value are
+ *                  the same variable or the same plain property path (`order.id`), no call in either. Both sides are the
+ *                  one value, so the check holds whatever the page shows. A second read (`await page.title()` on both
+ *                  sides, `expect(a).toBe(b)`) is not matched: the two reads can differ.
+ *
  * Other negated matchers, `expect.poll`, `.resolves` and `.rejects` are left alone, and so are `toBeVisible` and
  * `toBeAttached` with an option other than `timeout`. Where the `expect` comes from is decided by the expect
  * binding (src/expect-binding.ts), not here.
@@ -25,7 +30,7 @@ import type { Rule } from 'eslint';
 import { memberName, parseMatcherCall, resolveConstInit, unwrap, type N } from './ast-util.js';
 import { isTextlessInputSelector } from './input-selector.js';
 
-export type PassesAnywayForm = 'root-content' | 'match-anything' | 'empty-fallback' | 'form-control-text';
+export type PassesAnywayForm = 'root-content' | 'match-anything' | 'empty-fallback' | 'form-control-text' | 'self-comparison';
 
 export interface PassesAnyway {
   form: PassesAnywayForm;
@@ -44,6 +49,7 @@ const MESSAGE_FORMS: Readonly<Record<string, PassesAnywayForm>> = {
   matchAnything: 'match-anything',
   emptyFallback: 'empty-fallback',
   formControlText: 'form-control-text',
+  selfComparison: 'self-comparison',
 };
 const MESSAGE_OF = Object.fromEntries(Object.entries(MESSAGE_FORMS).map(([id, form]) => [form, id])) as Record<PassesAnywayForm, string>;
 
@@ -172,7 +178,27 @@ function isFormControlText(context: Ctx, matcher: string, modifiers: string[], s
   return (emptyText || notText) && isTextlessInput(context, subject);
 }
 
-/** What `call` is, if it is one of the four shapes. Works on a rule context and on a parsed scope file alike. */
+const SELF_MATCHERS = new Set(['toBe', 'toEqual', 'toStrictEqual']);
+
+/** `a`, `a.b.c` or `this.x` as a key, or undefined when anything else (a call, an index, a literal) is in the path. */
+function plainPathKey(node: N | undefined, depth = 0): string | undefined {
+  const n = bare(node) as Loose | undefined;
+  if (!n || depth > 6) return undefined;
+  if (n.type === 'Identifier') return n.name === 'undefined' || n.name === 'NaN' ? undefined : String(n.name);
+  if (n.type === 'ThisExpression') return 'this';
+  if (n.type !== 'MemberExpression' || n.computed || n.optional || n.property?.type !== 'Identifier') return undefined;
+  const base = plainPathKey(n.object as N, depth + 1);
+  return base === undefined ? undefined : `${base}.${n.property.name}`;
+}
+
+/** self-comparison: `expect(X).toBe(X)` with one plain variable or property path on both sides. */
+function isSelfComparison(matcher: string, modifiers: string[], subject: N | undefined, args: N[]): boolean {
+  if (modifiers.length !== 0 || !SELF_MATCHERS.has(matcher) || args.length !== 1) return false;
+  const left = plainPathKey(subject);
+  return left !== undefined && left === plainPathKey(args[0]);
+}
+
+/** What `call` is, if it is one of the five shapes. Works on a rule context and on a parsed scope file alike. */
 export function classifyPassesAnyway(context: Ctx, call: N): PassesAnyway | undefined {
   const m = parseMatcherCall(call);
   if (!m || m.modifiers.some((x) => x !== 'not')) return undefined;
@@ -187,6 +213,7 @@ export function classifyPassesAnyway(context: Ctx, call: N): PassesAnyway | unde
     return receiver ? { form: 'root-content', receiver } : undefined;
   }
   if (isFormControlText(context, m.matcher, m.modifiers, subject, args)) return { form: 'form-control-text' };
+  if (isSelfComparison(m.matcher, m.modifiers, subject, args)) return { form: 'self-comparison' };
   if (negated || args.length === 0) return undefined;
   const expected = bare(args[0]);
   const regex = (expected as Loose | undefined)?.regex as { pattern?: unknown } | undefined;
@@ -211,6 +238,7 @@ export const assertionPassesAnyway: Rule.RuleModule = {
       matchAnything: 'Every string satisfies this expected value, so the assertion passes whatever the page shows. Assert the text, URL or title you expect.',
       emptyFallback: 'When the value on the left is missing, this check contains the empty string, which every string does. Assert that the value is present first, or compare against a fixed expected text.',
       formControlText: 'An input field has no text content, so this text check passes whatever was typed into it. Use toHaveValue to check what the field holds.',
+      selfComparison: 'The value under test and the expected value are the same variable, so this assertion passes whatever the page shows. Compare it with a fixed expected value, or with a second read of the page.',
     },
     schema: [],
   },

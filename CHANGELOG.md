@@ -10,10 +10,14 @@ parsing accuracy, not grading policy — can still move a suite's score
 without itself being a new model version; 2.1.0 below is exactly that
 case, and says so explicitly.
 
-## Unreleased
+## 3.2.0 — UNRELEASED
 
-No rule, weight, severity or score changed: output presentation only. Piped text,
-JSON, markdown and SARIF output is byte-identical to 3.1.0.
+Scoring model v5 is unchanged: no rule weight, severity or tier moved, so 3.2.0
+is not a new scoring-model version. New findings can lower some suites' scores:
+`assertion-passes-anyway` reports a fifth form, and `missing-playwright-await`
+no longer clears a few promise shapes it used to miss. Presentation changes
+(terminal colour, HTML report layout) do not touch piped text, JSON, markdown
+or SARIF output, which stays byte-identical to 3.1.0 apart from those findings.
 
 ### Added
 
@@ -22,6 +26,11 @@ JSON, markdown and SARIF output is byte-identical to 3.1.0.
   value) and the new `--no-color` flag turn it off; `FORCE_COLOR` turns it on when
   piped. JSON, markdown, SARIF, the HTML report and files written with `--out`
   are never coloured.
+- **`assertion-passes-anyway` has a fifth form, `self-comparison`.** `expect(t).toBe(t)`, and `toEqual` / `toStrictEqual`, where the expected value is the same variable or plain property path as the value under test, passes whatever the page shows. It is reported as a likely finding. Two reads (`expect(await page.title()).toBe(await page.title())`), two different variables and a negated matcher are not reported. No rule weight, severity or tier changes, but a suite with this shape gets a new warning, so its score can go down.
+
+### Fixed
+
+- **`missing-playwright-await`: a promise derived with `.then`/`.catch`/`.finally`, or stored with `Map.set`, is handed on too.** `const opened = armed.then(...)` that is later returned, and `STORE.set(page, armed)` for a later `get` and `await`, are no longer reported in shared files. A derived promise that is dropped keeps its finding.
 
 ### Changed
 
@@ -101,7 +110,6 @@ Five fixes. No rule weight, severity or tier changes.
 
 - **CommonJS helpers are discovered.** A top-level `const x = require('./helper')`, `const { y } = require('./helper')`, `require('./helper').y` or a bare `require('./helper')` statement now reaches the helper file like an ES `import` does, so a helper or fixture file that a CommonJS spec requires is linted as a shared file and counts in the import closure. A `require` inside a function and a computed specifier are not followed.
 - **`missing-playwright-await` no longer reports a promise that is handed on.** An unawaited Playwright call such as `page.waitForResponse(...)` that is stored in a member (`this.pending = ...`), or in a variable that is later returned, put in a returned object or array, passed to another call or stored in a member, is the arming idiom of a page object: whoever receives the promise awaits it. It is no longer reported. A promise that is never used again keeps its finding.
-- **`missing-playwright-await`: a promise derived with `.then`/`.catch`/`.finally`, or stored with `Map.set`, is handed on too.** `const opened = armed.then(...)` that is later returned, and `STORE.set(page, armed)` for a later `get` and `await`, are no longer reported in shared files. A derived promise that is dropped keeps its finding.
 - **`assertion-passes-anyway`, form `empty-fallback`, skips an optional chain.** `toContainText(x?.text ?? '')` is no longer reported: the `?.` is how strict TypeScript reads an element the test just made, not a sign the value can be missing. `x.text ?? ''` is still reported.
 - **`no-swallowed-assertion`: a repeated negated check is not a re-check after the page changed.** A negated assertion whose rejection a `.catch(() => {})` discards was exempt when a later assertion repeated the same negated check on the same subject. It is no longer exempt when an awaited call that can change the page (`page.evaluate`, `click()`) sits between the two; assertions, `waitFor*` calls and log lines do not count as a change.
 - **A worker that dies between batches loses no batch.** A batch sent to a worker after its last result was read is not charged to the death: a fresh worker takes it as its first batch, and it is skipped as `worker-died` only if it kills that worker too. A time limit that passes after a worker's death and before its exit no longer drops the results the worker had posted.

@@ -238,6 +238,22 @@
    "pending": null
   },
   {
+   "id": "assertion-passes-anyway/self-comparison-false-two-reads",
+   "pending": null
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-false-two-variables",
+   "pending": null
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-true-property-to-equal-self",
+   "pending": null
+  },
+  {
+   "id": "assertion-passes-anyway/self-comparison-true-title-to-be-self",
+   "pending": null
+  },
+  {
    "id": "assertion-unverified/false-direct-assertion",
    "pending": null
   },
