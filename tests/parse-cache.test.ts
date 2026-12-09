@@ -51,7 +51,16 @@ beforeEach(() => {
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
   const walk = (d: string): void => {
-    for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch (err) {
+      // A directory listed a moment ago can vanish (a checkout or cleanup touching the tree while the suite
+      // runs); the sample set only needs the files that exist, and the size assert below still guards it.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw err;
+    }
+    for (const e of entries) {
       const p = path.join(d, e.name);
       if (e.isDirectory()) walk(p);
       else if (e.isFile() && SPEC_EXTENSION_RE.test(e.name)) out.push(p);
