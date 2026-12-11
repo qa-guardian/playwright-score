@@ -10,7 +10,7 @@ parsing accuracy, not grading policy — can still move a suite's score
 without itself being a new model version; 2.1.0 below is exactly that
 case, and says so explicitly.
 
-## 3.2.0 — UNRELEASED
+## 3.2.0 — 2026-12-11
 
 Scoring model v5 is unchanged: no rule weight, severity or tier moved, so 3.2.0
 is not a new scoring-model version. Scores can still move: `assertion-passes-anyway`
