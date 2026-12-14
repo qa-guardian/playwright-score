@@ -288,6 +288,32 @@ describe('QAG-287 probe-misses: self-comparison', () => {
     }
   });
 
+  it('reports ordered comparisons and a const alias of the same value, and only those', async () => {
+    const found = await score(inTest([
+      `const n = await page.getByRole('row').count();`, // 3
+      `const m = n;`, // 4
+      `expect(n).toBeGreaterThanOrEqual(n);`, // 5
+      `expect(n).toBeLessThanOrEqual(n);`, // 6
+      `expect(n).toBeCloseTo(n);`, // 7
+      `expect(n).toBeCloseTo(n, 2);`, // 8
+      `expect(m).toBe(n);`, // 9
+      `expect(n).toEqual(m);`, // 10
+      `expect(n).toBeGreaterThanOrEqual(0);`, // 11: a fixed bound, no-weak-assertion's business
+      `expect(n).toBeGreaterThan(n);`, // 12: strict, always fails
+      `expect(n).toBeGreaterThanOrEqual(m + 1);`, // 13: different expression
+      `expect(n).toBeCloseTo(n + 1);`, // 14
+      `expect(n).not.toBeLessThanOrEqual(n);`, // 15
+      `let k = await page.getByRole('row').count();`, // 16
+      `const j = k;`, // 17
+      `k = 5;`, // 18
+      `expect(j).toBe(k);`, // 19: let target, may differ
+      `const u = await page.title();`, // 20
+      `expect(u).toBe(m);`, // 21: two different values
+      `expect(await page.getByRole('row').count()).toBeGreaterThanOrEqual(await page.getByRole('row').count());`, // 22: two reads
+    ]));
+    assert.deepEqual(at(found), ['10:self-comparison', '5:self-comparison', '6:self-comparison', '7:self-comparison', '8:self-comparison', '9:self-comparison']);
+  });
+
   it('gives no finding when the expect is another library\'s', async () => {
     const found = await score(inTest([`const t = 'x';`, `expect(t).toBe(t);`], `import { test } from '@playwright/test';\nimport { expect } from 'chai';\n`));
     assert.deepEqual(at(found), []);

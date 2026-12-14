@@ -326,3 +326,52 @@ test('b', async ({ page }) => {
     );
   });
 });
+
+// QAG-287 probe-misses: the serial-mode shapes a hand-written probe uses all report once per serial scope, and
+// serial mode that shares no written-then-read variable reports nothing.
+describe('QAG-287 probe-misses: serial mode with shared mutable state', () => {
+  const ORDERED = (decl: string, write: string, read: string, head = "test.describe.configure({ mode: 'serial' });") => `
+${head}
+${decl}
+test('first', async ({ page }) => { await page.goto('/'); ${write} });
+test('second', async ({ page }) => { await page.goto('/'); ${read} });`;
+  it('reports compound assignment, an object field, an array push and a step-wrapped write', async () => {
+    assert.equal(await hits(SERIAL, ORDERED('let n = 0;', 'n += 1;', 'expect(n).toBe(1);')), 1);
+    assert.equal(await hits(SERIAL, ORDERED('const s: { id?: string } = {};', "s.id = 'a';", 'expect(s.id).toBe("a");')), 1);
+    assert.equal(await hits(SERIAL, ORDERED('const items: string[] = [];', "items.push('x');", 'expect(items.length).toBe(1);')), 1);
+    assert.equal(
+      await hits(SERIAL, `
+test.describe.configure({ mode: 'serial' });
+let id: string | undefined;
+test('place', async ({ page }) => { await test.step('submit', async () => { id = 'o1'; await page.goto('/'); }); });
+test('check', async ({ page }) => { await page.goto('/orders/' + id); await expect(page).toHaveURL(/o1/); });`),
+      1
+    );
+  });
+  it('reports a describe-level serial block, and none for serial without a written-then-read variable', async () => {
+    assert.equal(
+      await hits(SERIAL, `
+test.describe('flow', () => {
+  test.describe.configure({ mode: 'serial' });
+  let token: string;
+  test('login', async ({ page }) => { await page.goto('/'); token = 'x'; });
+  test('use', async ({ page }) => { await page.goto('/' + token); await expect(page).toHaveURL(/x/); });
+});`),
+      1
+    );
+    assert.equal(await hits(SERIAL, ORDERED('let unused = 0;', 'await expect(page).toHaveURL("/");', 'await expect(page).toHaveURL("/");')), 0);
+    // a page shared through beforeAll is setup, not a written-then-read test variable
+    assert.equal(
+      await hits(SERIAL, `
+import type { Page } from '@playwright/test';
+test.describe.configure({ mode: 'serial' });
+let shared: Page;
+test.beforeAll(async ({ browser }) => { shared = await browser.newPage(); });
+test('a', async () => { await shared.goto('/'); await expect(shared).toHaveURL('/'); });
+test('b', async () => { await shared.goto('/b'); await expect(shared).toHaveURL('/b'); });`),
+      0
+    );
+    // a variable the later test sets up for itself first is not a dependency
+    assert.equal(await hits(SERIAL, ORDERED('let n = 0;', 'n = 1;', 'n = 2; expect(n).toBe(2);')), 0);
+  });
+});

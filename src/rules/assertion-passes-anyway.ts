@@ -17,8 +17,9 @@
  *                  submit or reset (rules/input-selector.ts): `x.locator('<css>')`, through `first()`, `last()`,
  *                  `nth(n)` or a const. An input has no text, so the check passes whatever was typed into it.
  *
- *  self-comparison  `expect(t).toBe(t)` (also `toEqual`, `toStrictEqual`): the value under test and the expected value are
- *                  the same variable or the same plain property path (`order.id`), no call in either. Both sides are the
+ *  self-comparison  `expect(t).toBe(t)` (also `toEqual`, `toStrictEqual`, `toBeGreaterThanOrEqual`, `toBeLessThanOrEqual`,
+ *                  `toBeCloseTo`): the value under test and the expected value are the same variable or the same plain
+ *                  property path (`order.id`), or one const alias of it, no call in either. Both sides are the
  *                  one value, so the check holds whatever the page shows. A second read (`await page.title()` on both
  *                  sides, `expect(a).toBe(b)`) is not matched: the two reads can differ.
  *
@@ -179,6 +180,8 @@ function isFormControlText(context: Ctx, matcher: string, modifiers: string[], s
 }
 
 const SELF_MATCHERS = new Set(['toBe', 'toEqual', 'toStrictEqual']);
+/** Comparisons a value always satisfies against itself: a number is >= and <= itself and close to itself. */
+const SELF_ORDER_MATCHERS = new Set(['toBeGreaterThanOrEqual', 'toBeLessThanOrEqual', 'toBeCloseTo']);
 
 /** `a`, `a.b.c` or `this.x` as a key, or undefined when anything else (a call, an index, a literal) is in the path. */
 function plainPathKey(node: N | undefined, depth = 0): string | undefined {
@@ -191,11 +194,34 @@ function plainPathKey(node: N | undefined, depth = 0): string | undefined {
   return base === undefined ? undefined : `${base}.${n.property.name}`;
 }
 
-/** self-comparison: `expect(X).toBe(X)` with one plain variable or property path on both sides. */
-function isSelfComparison(matcher: string, modifiers: string[], subject: N | undefined, args: N[]): boolean {
-  if (modifiers.length !== 0 || !SELF_MATCHERS.has(matcher) || args.length !== 1) return false;
+/**
+ * One hop through a const alias of a const variable: `const n = await ...; const m = n;` makes `m` read as `n`. A `let` or
+ * `var` target is not followed (it may be reassigned between the two reads), and neither is anything but a plain name.
+ */
+function aliasedName(context: Ctx, node: N | undefined): string | undefined {
+  const n = bare(node) as Loose | undefined;
+  if (n?.type !== 'Identifier') return undefined;
+  const init = bare(resolveConstInit(context, n as N)) as Loose | undefined;
+  if (init?.type !== 'Identifier' || resolveConstInit(context, init as N) === undefined) return undefined;
+  return String(init.name);
+}
+
+/**
+ * self-comparison: `expect(X).toBe(X)` with one plain variable or property path on both sides, or the same value
+ * through one const alias (`const m = n; expect(m).toBe(n)`). `toBeGreaterThanOrEqual`, `toBeLessThanOrEqual` and
+ * `toBeCloseTo` against the value itself are the same shape. A negated matcher, a second read and a different
+ * expression are not reported.
+ */
+function isSelfComparison(context: Ctx, matcher: string, modifiers: string[], subject: N | undefined, args: N[]): boolean {
+  if (modifiers.length !== 0) return false;
+  const exact = SELF_MATCHERS.has(matcher) && args.length === 1;
+  const order = SELF_ORDER_MATCHERS.has(matcher) && (args.length === 1 || (matcher === 'toBeCloseTo' && args.length === 2));
+  if (!exact && !order) return false;
   const left = plainPathKey(subject);
-  return left !== undefined && left === plainPathKey(args[0]);
+  const right = plainPathKey(args[0]);
+  if (left === undefined || right === undefined) return false;
+  if (left === right) return true;
+  return aliasedName(context, subject) === right || aliasedName(context, args[0]) === left;
 }
 
 /** What `call` is, if it is one of the five shapes. Works on a rule context and on a parsed scope file alike. */
@@ -213,7 +239,7 @@ export function classifyPassesAnyway(context: Ctx, call: N): PassesAnyway | unde
     return receiver ? { form: 'root-content', receiver } : undefined;
   }
   if (isFormControlText(context, m.matcher, m.modifiers, subject, args)) return { form: 'form-control-text' };
-  if (isSelfComparison(m.matcher, m.modifiers, subject, args)) return { form: 'self-comparison' };
+  if (isSelfComparison(context, m.matcher, m.modifiers, subject, args)) return { form: 'self-comparison' };
   if (negated || args.length === 0) return undefined;
   const expected = bare(args[0]);
   const regex = (expected as Loose | undefined)?.regex as { pattern?: unknown } | undefined;

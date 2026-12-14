@@ -10,6 +10,12 @@ parsing accuracy, not grading policy — can still move a suite's score
 without itself being a new model version; 2.1.0 below is exactly that
 case, and says so explicitly.
 
+## Unreleased
+
+### Changed
+
+- **`assertion-passes-anyway` `self-comparison` covers more shapes (QAG-287).** `toBeGreaterThanOrEqual`, `toBeLessThanOrEqual` and `toBeCloseTo` against the value itself, and a value compared with its own const alias (`const m = n; expect(m).toBe(n)`), are reported like `toBe(t)` / `toEqual(t)`. A `let` target, a second read, a different expression and a negated matcher stay unreported. Same rule, form, tier (likely) and severity (warning); a suite with these shapes gets a new warning, so its score can go down only through the existing likely-tier handling (likely findings never charge a test). `pwscore/serial-mode-dependency` (serial scope plus a shared variable written in one test and read in a later one) is unchanged: fixtures now pin the shapes it reports.
+
 ## 3.2.0 — 2026-12-11
 
 Scoring model v5 is unchanged: no rule weight, severity or tier moved, so 3.2.0
