@@ -10,7 +10,7 @@ parsing accuracy, not grading policy — can still move a suite's score
 without itself being a new model version; 2.1.0 below is exactly that
 case, and says so explicitly.
 
-## Unreleased
+## 3.2.1 — 2026-12-14
 
 ### Changed
 
